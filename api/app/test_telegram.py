@@ -1324,6 +1324,22 @@ class TestTelegramBot(unittest.TestCase):
             self.assertEqual(saved["sin_confirmar"]["slide"], "rsvp")
             self.assertEqual(saved["sin_confirmar"]["message"], "Hola {nombre}, confirmá en {link}")
 
+    @patch("telegram_bot.send_message")
+    def test_status_includes_stats2_url_with_valid_token(self, mock_send):
+        import re
+        from sheets import verify_stats2_token
+        telegram_bot.add_subscriber(88888)
+        tbl = MagicMock()
+        tbl.get_all.return_value = [
+            {"id": "1", "invitacion": "inv_1", "confirmacion": "si", "dequien": "Celia"}
+        ]
+        telegram_bot._handle_update({"message": {"chat": {"id": 88888}, "text": "/status"}}, table=tbl)
+        msg = mock_send.call_args[0][1]
+        self.assertIn("/panel/stats2?token=", msg)
+        m = re.search(r"/panel/stats2\?token=([0-9]+_[0-9a-f]+)", msg)
+        self.assertIsNotNone(m)
+        self.assertTrue(verify_stats2_token(m.group(1)))
+
 
 if __name__ == "__main__":
     unittest.main()

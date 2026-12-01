@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sheets import (
     generate_whatsapp_url,
     generate_invitation_url,
+    generate_stats2_token,
     get_group_target_type,
     clean_phone_number,
     BASE_URL,
@@ -675,6 +676,9 @@ def _get_wedding_stats(table) -> str:
         if dequien_lines:
             dequien_section = "👥 <b>Por origen (de quién):</b>\n" + "\n".join(dequien_lines) + "\n\n"
 
+        base_site = (BASE_URL or "https://nos.vamos.acas.ar").rstrip("/")
+        stats2_url = f"{base_site}/panel/stats2?token={generate_stats2_token()}"
+
         return (
             f"📊 <b>Estado de la boda (en vivo):</b>\n\n"
             f"👤 <b>Invitados individuales:</b>\n"
@@ -694,7 +698,8 @@ def _get_wedding_stats(table) -> str:
             f"• ✅ Grupos completos pagados: <b>{inv_pagadas_completas}</b>\n"
             f"• ⚠️ Invitaciones con pago parcial: <b>{inv_pagadas_parciales}</b>\n"
             f"• 🎫 Invitaciones individuales pagadas: <b>{tarjetas_pagadas}</b>\n\n"
-            f"🔄 <i>Sincronizado con Google Sheets:</i> {_get_tz_now_str()}"
+            f"🔄 <i>Sincronizado con Google Sheets:</i> {_get_tz_now_str()}\n"
+            f'📊 <a href="{html.escape(stats2_url)}">Ver Stats 2 (Sankey)</a>'
         )
     except Exception as e:
         _log(f"Error fetching wedding stats: {e}")

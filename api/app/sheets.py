@@ -3,6 +3,7 @@ import time
 import json
 import uuid
 import hashlib
+import hmac
 import unicodedata
 import re
 import threading
@@ -60,6 +61,30 @@ def compute_check_code(invitacion_id: str, salt: str = None) -> str:
     normalized_id = str(invitacion_id).strip().lower().replace(" ", "_").replace("-", "_")
     raw = f"{normalized_id}:{salt}".encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:6]
+
+
+def _stats2_token_secret() -> bytes:
+    panel_pw = os.environ.get("PANEL_PASSWORD") or os.environ.get("PANEL_PASS", "gato")
+    return f"{INVITATION_SALT}:{panel_pw}".encode("utf-8")
+
+
+def generate_stats2_token(ttl_seconds: int = 86400) -> str:
+    exp_ts = int(time.time()) + max(60, int(ttl_seconds))
+    sig = hmac.new(_stats2_token_secret(), f"stats2:{exp_ts}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    return f"{exp_ts}_{sig}"
+
+
+def verify_stats2_token(token: str) -> bool:
+    if not token or "_" not in str(token):
+        return False
+    parts = str(token).strip().split("_", 1)
+    if len(parts) != 2 or not parts[0].isdigit():
+        return False
+    exp_ts = int(parts[0])
+    if exp_ts < int(time.time()):
+        return False
+    expected = hmac.new(_stats2_token_secret(), f"stats2:{exp_ts}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    return hmac.compare_digest(parts[1], expected)
 
 
 def generate_invitation_url(invitacion_id: str, base_url: str = None, salt: str = None) -> str:

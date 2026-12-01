@@ -2420,6 +2420,29 @@ class TestGoogleSheetsTable(unittest.TestCase):
                 self.assertIn("Hola+Ana", loc)
                 self.assertIn("%23rsvp", loc)
 
+    def test_stats2_token_auth_and_cookie(self):
+        import app as app_module
+        from sheets import generate_stats2_token
+        client = app_module.app.test_client()
+
+        # Without auth -> 401
+        res_unauth = client.get("/panel/stats2")
+        self.assertEqual(res_unauth.status_code, 401)
+
+        # Invalid token -> 401
+        res_bad = client.get("/panel/stats2?token=9999999999_deadbeef")
+        self.assertEqual(res_bad.status_code, 401)
+
+        # Valid token -> 200 + sets panel_token cookie for subsequent refresh calls
+        tok = generate_stats2_token()
+        with patch.object(app_module.table, "get_all", return_value=[]):
+            res_ok = client.get(f"/panel/stats2?token={tok}&format=json")
+            self.assertEqual(res_ok.status_code, 200)
+            self.assertIn("panel_token=", res_ok.headers.get("Set-Cookie", ""))
+
+            res_refresh = client.post("/panel/stats2/refresh")
+            self.assertEqual(res_refresh.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

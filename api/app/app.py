@@ -9,7 +9,7 @@ import uuid
 import secrets
 from datetime import datetime, timezone
 from functools import wraps
-from flask import Flask, request, jsonify, render_template, abort, send_file, send_from_directory, redirect, Response
+from flask import Flask, request, jsonify, render_template, abort, send_file, send_from_directory, redirect, Response, make_response
 from markupsafe import Markup, escape
 from werkzeug.utils import secure_filename
 from sheets import (
@@ -22,6 +22,7 @@ from sheets import (
     clean_phone_number,
     generate_whatsapp_url,
     generate_invitation_url,
+    verify_stats2_token,
 )
 import telegram_bot
 try:
@@ -1372,13 +1373,24 @@ def require_panel_auth(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         auth = request.authorization
-        if not auth or not check_panel_auth(auth.username, auth.password):
+        query_token = (request.args.get("token") or "").strip()
+        cookie_token = (request.cookies.get("panel_token") or "").strip()
+
+        has_basic = bool(auth and check_panel_auth(auth.username, auth.password))
+        has_query_token = bool(query_token and verify_stats2_token(query_token))
+        has_cookie_token = bool(cookie_token and verify_stats2_token(cookie_token))
+
+        if not (has_basic or has_query_token or has_cookie_token):
             return Response(
                 "Acceso no autorizado al panel",
                 status=401,
                 headers={"WWW-Authenticate": 'Basic realm="Panel de Control"'}
             )
-        return f(*args, **kwargs)
+
+        resp = make_response(f(*args, **kwargs))
+        if has_query_token:
+            resp.set_cookie("panel_token", query_token, max_age=86400, httponly=True, samesite="Lax")
+        return resp
 
     return decorated_function
 
