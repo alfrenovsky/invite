@@ -1259,12 +1259,24 @@ class TestTelegramBot(unittest.TestCase):
         self.assertIn("¡NUEVO #1 EN VISITAS!", msg_new)
         self.assertIn("Superó a <b>Marcos Y Mariangeles</b> (17 visitas)", msg_new)
 
-        # 4. Still #1 (19 > 17, prev 18 > 17)
+        # 4. Still #1 (19 > 17, prev 18 > 17) + dequien + Top 10 rank
         telegram_bot._last_opened.clear()
-        telegram_bot.notify_invitation_opened("familia_gomez", guests, open_count=19, table=tbl)
+        guests_dq = [{"nombre": "Juan", "apellido": "Gomez", "dequien": "Celia", "confirmacion": "si", "nivel": "Reserva", "pa": "general"}]
+        telegram_bot.notify_invitation_opened("familia_gomez", guests_dq, open_count=19, table=tbl)
         msg_still = mock_broadcast.call_args[0][0]
         self.assertIn("¡Sigue #1 en visitas!", msg_still)
         self.assertIn("2.º: <b>Marcos Y Mariangeles</b> · 17", msg_still)
+        self.assertIn("📁 <b>De quién:</b> Celia", msg_still)
+        self.assertIn("🏆 <b>Puesto #1</b>", msg_still)
+
+        # 5. Outside Top 10 (10 other invitations with higher counts -> rank #11 -> no 🏆 Puesto)
+        tbl_many = MagicMock()
+        tbl_many.get_all.return_value = [{"invitacion": f"inv_{i}", "abierto": str(20 - i)} for i in range(10)]
+        telegram_bot._last_opened.clear()
+        telegram_bot.notify_invitation_opened("familia_gomez", guests_dq, open_count=5, table=tbl_many)
+        msg_rank11 = mock_broadcast.call_args[0][0]
+        self.assertIn("📁 <b>De quién:</b> Celia", msg_rank11)
+        self.assertNotIn("🏆 <b>Puesto", msg_rank11)
 
     def test_recordatorios_wizard_segments_slide_and_custom_msg(self):
         telegram_bot.add_subscriber(88888)

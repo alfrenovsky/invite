@@ -111,21 +111,24 @@ Todas las notificaciones se envían de forma asíncrona (`broadcast_message` / `
 
 ### 3.1. Invitación abierta (`notify_invitation_opened`)
 - **Cooldown**: `OPEN_COOLDOWN_SECONDS` (default `60s`) por `invitacion_id`.
-- Cada invitado se lista uno debajo del otro con sus emojis (sin palabras extra ni `👀`).
+- Incluye `📁 De quién:` (si el grupo tiene `dequien`), `🏆 Puesto #<rank>` **solo cuando está entre los primeros 10 puestos** (`1 <= rank <= 10`), y cada invitado uno debajo del otro con sus emojis (sin palabras extra ni `👀`).
 
-**Ejemplo primera visita (`open_count == 1`, sin `(Visita #N)`):**
+**Ejemplo primera visita (`open_count == 1`, sin `(Visita #N)` ni puesto si está fuera del Top 10):**
 ```text
 💌 Invitación abierta
 👥 Grupo: Familia Gomez
+📁 De quién: Celia
 • Juan Gomez — ⏳ 🎫
 • Maria Gomez — ⏳ 💌
 🕒 Hora: 01/12/2026 15:00 hs
 ```
 
-**Ejemplo visita repetida (`open_count > 1`):**
+**Ejemplo visita repetida en Top 10 (`open_count > 1`):**
 ```text
-💌 Invitación abierta (Visita #4)
+💌 Invitación abierta (Visita #12)
 👥 Grupo: Familia Gomez
+📁 De quién: Celia
+🏆 Puesto #3
 • Juan Gomez — 🟢 🎫 💳 🍽️
 • Maria Gomez — ⏳ 💌
 🕒 Hora: 01/12/2026 15:02 hs
@@ -138,6 +141,8 @@ Todas las notificaciones se envían de forma asíncrona (`broadcast_message` / `
 
 💌 Invitación abierta (Visita #17)
 👥 Grupo: Familia Gomez
+📁 De quién: Celia
+🏆 Puesto #1
 • Juan Gomez — 🟢 🎫 🍽️
 • Maria Gomez — ⏳ 💌
 🕒 Hora: 01/12/2026 15:03 hs
@@ -150,6 +155,8 @@ Todas las notificaciones se envían de forma asíncrona (`broadcast_message` / `
 
 💌 Invitación abierta (Visita #18)
 👥 Grupo: Familia Gomez
+📁 De quién: Celia
+🏆 Puesto #1
 • Juan Gomez — 🟢 🎫 🍽️
 • Maria Gomez — ⏳ 💌
 🕒 Hora: 01/12/2026 15:04 hs
@@ -161,6 +168,8 @@ Todas las notificaciones se envían de forma asíncrona (`broadcast_message` / `
 
 💌 Invitación abierta (Visita #19)
 👥 Grupo: Familia Gomez
+📁 De quién: Celia
+🏆 Puesto #1
 • Juan Gomez — 🟢 🎫 🍽️
 • Maria Gomez — ⏳ 💌
 🕒 Hora: 01/12/2026 15:05 hs

@@ -370,29 +370,47 @@ def notify_invitation_opened(invitacion_id: str, guest_records: list, open_count
     guests_block = "\n".join(guest_lines) if guest_lines else f"• {html.escape(group_title)}"
     count_suffix = f" (Visita #{open_count})" if (isinstance(open_count, (int, float)) and open_count > 1) else ""
 
+    dequien = next(
+        (str(g.get("dequien", "") or "").strip() for g in (guest_records or []) if str(g.get("dequien", "") or "").strip()),
+        "",
+    )
+    dequien_line = f"📁 <b>De quién:</b> {html.escape(dequien)}\n" if dequien else ""
+
     top_banner = ""
+    rank_line = ""
     tbl = table or _table_ref
-    if tbl and isinstance(open_count, (int, float)) and open_count > 1:
+    current_count = int(open_count) if isinstance(open_count, (int, float)) else 0
+    if tbl and current_count > 0:
         try:
             all_recs = tbl.get_all() or []
-            other_top_id, other_max = _get_top_other_opened(all_recs, clean_id)
-            if other_max > 0 and other_top_id:
-                other_top_title = other_top_id.replace("_", " ").title()
-                if open_count == other_max:
-                    top_banner = (
-                        f"🤝👑 <b>¡EMPATE EN EL #1 DE VISITAS!</b>\n"
-                        f"⚡ Alcanzó a <b>{html.escape(other_top_title)}</b> ({other_max} visitas)\n\n"
-                    )
-                elif open_count > other_max:
-                    if open_count - 1 <= other_max:
+            groups = _group_records_by_invitacion(all_recs)
+            counts_by_inv = {
+                inv_id: max((_get_open_count_int(r) for r in recs), default=0)
+                for inv_id, recs in groups.items()
+            }
+            rank = 1 + sum(1 for inv_id, cnt in counts_by_inv.items() if inv_id != clean_id and cnt > current_count)
+            if 1 <= rank <= 10 and counts_by_inv:
+                rank_line = f"🏆 <b>Puesto #{rank}</b>\n"
+
+            if current_count > 1:
+                other_top_id, other_max = _get_top_other_opened(all_recs, clean_id)
+                if other_max > 0 and other_top_id:
+                    other_top_title = other_top_id.replace("_", " ").title()
+                    if current_count == other_max:
                         top_banner = (
-                            f"🏆👑 <b>¡NUEVO #1 EN VISITAS!</b>\n"
-                            f"🔥 Superó a <b>{html.escape(other_top_title)}</b> ({other_max} visitas)\n\n"
+                            f"🤝👑 <b>¡EMPATE EN EL #1 DE VISITAS!</b>\n"
+                            f"⚡ Alcanzó a <b>{html.escape(other_top_title)}</b> ({other_max} visitas)\n\n"
                         )
-                    else:
-                        top_banner = (
-                            f"👑 <b>¡Sigue #1 en visitas!</b> (2.º: <b>{html.escape(other_top_title)}</b> · {other_max})\n\n"
-                        )
+                    elif current_count > other_max:
+                        if current_count - 1 <= other_max:
+                            top_banner = (
+                                f"🏆👑 <b>¡NUEVO #1 EN VISITAS!</b>\n"
+                                f"🔥 Superó a <b>{html.escape(other_top_title)}</b> ({other_max} visitas)\n\n"
+                            )
+                        else:
+                            top_banner = (
+                                f"👑 <b>¡Sigue #1 en visitas!</b> (2.º: <b>{html.escape(other_top_title)}</b> · {other_max})\n\n"
+                            )
         except Exception as e:
             logger.warning(f"Error computing top opened invitation: {e}")
 
@@ -400,6 +418,8 @@ def notify_invitation_opened(invitacion_id: str, guest_records: list, open_count
         f"{top_banner}"
         f"💌 <b>Invitación abierta{count_suffix}</b>\n"
         f"👥 <b>Grupo:</b> {html.escape(group_title)}\n"
+        f"{dequien_line}"
+        f"{rank_line}"
         f"{guests_block}\n"
         f"🕒 <b>Hora:</b> {_get_tz_now_str()}"
     )
