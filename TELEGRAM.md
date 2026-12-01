@@ -113,7 +113,16 @@ Todas las notificaciones se envían de forma asíncrona (`broadcast_message` / `
 - **Cooldown**: `OPEN_COOLDOWN_SECONDS` (default `60s`) por `invitacion_id`.
 - Cada invitado se lista uno debajo del otro con sus emojis (sin palabras extra ni `👀`).
 
-**Ejemplo normal:**
+**Ejemplo primera visita (`open_count == 1`, sin `(Visita #N)`):**
+```text
+💌 Invitación abierta
+👥 Grupo: Familia Gomez
+• Juan Gomez — ⏳ 🎫
+• Maria Gomez — ⏳ 💌
+🕒 Hora: 01/12/2026 15:00 hs
+```
+
+**Ejemplo visita repetida (`open_count > 1`):**
 ```text
 💌 Invitación abierta (Visita #4)
 👥 Grupo: Familia Gomez
