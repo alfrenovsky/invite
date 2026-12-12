@@ -1898,7 +1898,7 @@
             const targetGuestsForName = isMixta ? invGuests : allGuests;
             const targetNamed = targetGuestsForName.map(g => g.nombre).filter(Boolean);
             let formattedNames = '';
-            let count = (isMixta ? invGuests.length : guestCards.length) || lastValidCount || 1;
+            let count = guestCards.length || lastValidCount || 1;
 
             if (targetNamed.length > 0) {
                 formattedNames = formatGuestNames(targetNamed);
