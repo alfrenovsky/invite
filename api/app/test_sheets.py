@@ -2443,6 +2443,31 @@ class TestGoogleSheetsTable(unittest.TestCase):
             res_refresh = client.post("/panel/stats2/refresh")
             self.assertEqual(res_refresh.status_code, 200)
 
+    def test_slide_target_con_pendientes(self):
+        import app as app_module
+        slides = [
+            {"id": "s_all", "enabled": True, "target": "all", "elements": []},
+            {"id": "s_pend", "enabled": True, "target": "con_pendientes", "elements": []},
+        ]
+        guests_with_pending = [
+            {"id": "1", "invitacion_id": "fam_p", "nombre": "Ana", "confirmacion": "si", "nivel": "Invitado"},
+            {"id": "2", "invitacion_id": "fam_p", "nombre": "Luis", "confirmacion": "", "nivel": "Invitado"},
+        ]
+        guests_all_answered = [
+            {"id": "1", "invitacion_id": "fam_p", "nombre": "Ana", "confirmacion": "si", "nivel": "Invitado"},
+            {"id": "2", "invitacion_id": "fam_p", "nombre": "Luis", "confirmacion": "no", "nivel": "Invitado"},
+        ]
+        with patch("app.load_slides", return_value=slides):
+            with patch.object(app_module.table, "get_by_invitacion", return_value=guests_with_pending):
+                ctx1 = app_module.get_guest_context("fam_p")
+                ids1 = [s["id"] for s in ctx1["active_slides"]]
+                self.assertEqual(ids1, ["s_all", "s_pend"])
+
+            with patch.object(app_module.table, "get_by_invitacion", return_value=guests_all_answered):
+                ctx2 = app_module.get_guest_context("fam_p")
+                ids2 = [s["id"] for s in ctx2["active_slides"]]
+                self.assertEqual(ids2, ["s_all"])
+
 
 if __name__ == "__main__":
     unittest.main()

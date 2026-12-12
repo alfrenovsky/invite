@@ -4197,6 +4197,9 @@
                                             <button type="button" class="btn-target-opt" data-target="mixta" onclick="toggleSlideTarget('mixta')" title="Visible para tarjetas Mixtas (invitado + reserva)">
                                                 <span>🔀 Mixta</span>
                                             </button>
+                                            <button type="button" class="btn-target-opt" data-target="con_pendientes" onclick="toggleSlideTarget('con_pendientes')" title="Visible solo para tarjetas con 1 o más invitados pendientes">
+                                                <span>⏳ Con pendientes</span>
+                                            </button>
                                         </div>
                                         <input type="hidden" id="slideTargetSelect" value="all">
                                     </div>
@@ -6707,7 +6710,7 @@
             const slide = getCurrentSlide();
             if (!slide) return;
 
-            const allOpts = ['invitacion', 'reserva', 'mixta', 'cena', 'baile'];
+            const allOpts = ['invitacion', 'reserva', 'mixta', 'cena', 'baile', 'con_pendientes'];
             let current = slide.target;
 
             // Normalize current into a Set of specific targets
@@ -6753,7 +6756,7 @@
         window.setSlideTarget = toggleSlideTarget;
 
         function updateSlideTargetUI(target) {
-            const allOpts = ['invitacion', 'reserva', 'mixta', 'cena', 'baile'];
+            const allOpts = ['invitacion', 'reserva', 'mixta', 'cena', 'baile', 'con_pendientes'];
             let active = new Set();
             if (!target || target === 'all') {
                 active.add('all');
