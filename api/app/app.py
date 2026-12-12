@@ -1019,10 +1019,6 @@ def get_guest_context(validated_slug):
         if group_targets and group_type not in group_targets:
             continue
 
-        # Check pending guests restriction (at least 1 pending guest on card)
-        if "con_pendientes" in norm_targets and pending_count <= 0:
-            continue
-
         filtered_slides.append(s)
 
     active_slides = [resolve_invitation_slide(s) for s in filtered_slides]

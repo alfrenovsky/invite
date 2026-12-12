@@ -1004,9 +1004,25 @@
         });
     }
 
+    function checkHasPending() {
+        const cards = Array.from(document.querySelectorAll('.rsvp-guest-card[data-guest-id], .rsvp-guest-row[data-guest-id], .rsvp-card[data-guest-id]'));
+        if (cards.length === 0) return false;
+        return cards.some(card => {
+            if (card.hasAttribute('data-status')) {
+                const st = card.getAttribute('data-status') || '';
+                return st !== 'si' && st !== 'no';
+            }
+            const guestId = card.getAttribute('data-guest-id');
+            const checked = card.querySelector(`input[name="asistencia_${guestId}"]:checked`);
+            const val = checked ? checked.value : '';
+            return val !== 'si' && val !== 'no';
+        });
+    }
+
     function updateSlideList() {
         const slidesContainer = document.getElementById('storySlides');
         if (!slidesContainer) return;
+        const activeSlideEl = slidesContainer.querySelector('.story-slide.active');
         const hiddenSlides = Array.from(slidesContainer.querySelectorAll('.story-slide[data-hidden="true"], .story-slide[data-slide-id="triste"]'));
         const allRejected = checkAllRejected();
         hiddenSlides.forEach(hSlide => {
@@ -1017,7 +1033,22 @@
                 hSlide.style.visibility = 'hidden';
             }
         });
+        const pendingSlides = Array.from(slidesContainer.querySelectorAll('.story-slide[data-require-pending="true"]'));
+        const hasPending = checkHasPending();
+        pendingSlides.forEach(pSlide => {
+            pSlide.style.display = hasPending ? '' : 'none';
+            if (!hasPending) {
+                pSlide.classList.remove('active');
+                pSlide.style.opacity = '0';
+                pSlide.style.visibility = 'hidden';
+            }
+        });
         slides = Array.from(slidesContainer.querySelectorAll('.story-slide')).filter(s => s.style.display !== 'none');
+        if (activeSlideEl && slides.includes(activeSlideEl)) {
+            currentIndex = slides.indexOf(activeSlideEl);
+        } else if (currentIndex >= slides.length) {
+            currentIndex = Math.max(0, slides.length - 1);
+        }
         buildProgressBars();
     }
 

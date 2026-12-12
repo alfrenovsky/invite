@@ -2467,9 +2467,10 @@ class TestGoogleSheetsTable(unittest.TestCase):
 
     def test_slide_target_con_pendientes(self):
         import app as app_module
+        from sheets import generate_invitation_url
         slides = [
-            {"id": "s_all", "enabled": True, "target": "all", "elements": []},
-            {"id": "s_pend", "enabled": True, "target": "con_pendientes", "elements": []},
+            {"id": "s_all", "enabled": True, "target": "all", "template": "slides/custom.html", "elements": []},
+            {"id": "s_pend", "enabled": True, "target": "con_pendientes", "template": "slides/custom.html", "elements": []},
         ]
         guests_with_pending = [
             {"id": "1", "invitacion_id": "fam_p", "nombre": "Ana", "confirmacion": "si", "nivel": "Invitado"},
@@ -2479,16 +2480,23 @@ class TestGoogleSheetsTable(unittest.TestCase):
             {"id": "1", "invitacion_id": "fam_p", "nombre": "Ana", "confirmacion": "si", "nivel": "Invitado"},
             {"id": "2", "invitacion_id": "fam_p", "nombre": "Luis", "confirmacion": "no", "nivel": "Invitado"},
         ]
-        with patch("app.load_slides", return_value=slides):
+        token = generate_invitation_url("fam_p").rsplit("/", 1)[-1]
+        client = app_module.app.test_client()
+        with patch("app.load_slides", return_value=slides), \
+             patch.object(app_module.table, "mark_opened", return_value=1), \
+             patch("telegram_bot.notify_invitation_opened"):
             with patch.object(app_module.table, "get_by_invitacion", return_value=guests_with_pending):
-                ctx1 = app_module.get_guest_context("fam_p")
-                ids1 = [s["id"] for s in ctx1["active_slides"]]
-                self.assertEqual(ids1, ["s_all", "s_pend"])
+                html1 = client.get(f"/{token}").get_data(as_text=True)
+                self.assertIn('data-slide-id="s_pend"', html1)
+                self.assertIn('data-require-pending="true"', html1)
+                self.assertNotIn('data-slide-id="s_pend"  data-require-pending="true" data-duration="7000"\n     data-video-loop="false"\n     style="display: none;"', html1)
 
             with patch.object(app_module.table, "get_by_invitacion", return_value=guests_all_answered):
-                ctx2 = app_module.get_guest_context("fam_p")
-                ids2 = [s["id"] for s in ctx2["active_slides"]]
-                self.assertEqual(ids2, ["s_all"])
+                html2 = client.get(f"/{token}").get_data(as_text=True)
+                self.assertIn('data-slide-id="s_pend"', html2)
+                self.assertIn('data-require-pending="true"', html2)
+                # When pending_count == 0, SSR hides s_pend via display: none;
+                self.assertRegex(html2, r'data-slide-id="s_pend"[^>]*style="display:\s*none;"')
 
     def test_update_invitado_requires_name_lastname_menu_for_si(self):
         import app as app_module
