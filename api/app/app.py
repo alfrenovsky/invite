@@ -960,7 +960,7 @@ def get_guest_context(validated_slug):
         target_name_guests = inv_guests
         names = [g.get("nombre", "").strip() for g in target_name_guests if g.get("nombre")]
         group_names = format_group_names(names, fallback=fallback_title or "Familia / Pareja")
-        names_count = len(inv_guests) if inv_guests else 1
+        names_count = len(guests) if len(guests) > 0 else (len(inv_guests) if inv_guests else 1)
     else:
         names = [g.get("nombre", "").strip() for g in guests if g.get("nombre")]
         group_names = format_group_names(names, fallback=fallback_title or "Familia / Pareja")

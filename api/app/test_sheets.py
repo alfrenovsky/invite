@@ -1057,11 +1057,33 @@ class TestGoogleSheetsTable(unittest.TestCase):
             ctx_mix = get_guest_context("familia_mix")
             self.assertEqual(ctx_mix["inv_names"], "Marcos y Cata")
             self.assertEqual(ctx_mix["res_names"], "Laura y Santi")
-            # In mixta groups, group_names must ONLY be the invitados
+            # In mixta groups, group_names must ONLY be the invitados, while names_count reflects total guests
             self.assertEqual(ctx_mix["group_names"], "Marcos y Cata")
-            self.assertEqual(ctx_mix["names_count"], 2)
+            self.assertEqual(ctx_mix["names_count"], 4)
+            self.assertEqual(ctx_mix["inv_count"], 2)
+            self.assertEqual(ctx_mix["res_count"], 2)
             # But the RSVP guest list contains all 4, with invitados first
             self.assertEqual([g["nombre"] for g in ctx_mix["guests"]], ["Marcos", "Cata", "Laura", "Santi"])
+
+        # 1 Invitado + 2 Reserva (total 3): general plural uses 3, {inv:...} uses 1
+        mix_1_inv_2_res = [
+            {"id": "1", "nombre": "Ana", "apellido": "Perez", "tipo": "Cena", "nivel": "Invitado", "montotarjeta": ""},
+            {"id": "2", "nombre": "Luis", "apellido": "Perez", "tipo": "Cena", "nivel": "Reserva", "montotarjeta": "105000"},
+            {"id": "3", "nombre": "Sol", "apellido": "Perez", "tipo": "Cena", "nivel": "Reserva", "montotarjeta": "105000"},
+        ]
+        with patch("app.table.get_by_invitacion", return_value=mix_1_inv_2_res), \
+             patch("app.load_slides", return_value=[]):
+            ctx_m3 = get_guest_context("fam_mix3")
+            self.assertEqual(ctx_m3["names_count"], 3)
+            self.assertEqual(ctx_m3["inv_count"], 1)
+            self.assertEqual(ctx_m3["res_count"], 2)
+            from app import replace_guest_names
+            txt = replace_guest_names(
+                "Si {llegaste|llegaron} acá ({inv:1 inv|varios inv})",
+                ctx_m3["group_names"], ctx_m3["names_count"], ctx_m3["card_value"],
+                ctx_m3["inv_names"], ctx_m3["res_names"], ctx_m3["inv_count"], ctx_m3["res_count"],
+            )
+            self.assertEqual(txt, "Si llegaron acá (1 inv)")
 
     def test_itinerary_two_column_formatting(self):
         from app import app, format_slide_text, replace_guest_names
