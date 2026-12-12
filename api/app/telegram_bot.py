@@ -940,12 +940,10 @@ def _handle_send_command(chat_id: int | str, arg: str, table):
 
         inline_keyboard.append([{"text": "🔍 Buscar para Reenviar", "callback_data": "send:search"}])
 
-        cmd_list = "\n".join(f"• <code>/send {dq}</code> ({pending_by_dequien[dq]} pendientes)" for dq in sorted_dequien)
         send_message(
             chat_id,
-            f"📤 <b>¿De quién querés enviar invitaciones?</b>\n\n"
-            f"Elegí una opción para ver los contactos pendientes:\n\n"
-            f"{cmd_list}",
+            "📤 <b>¿De quién querés enviar invitaciones?</b>\n\n"
+            "Elegí una opción para ver los contactos pendientes:",
             reply_markup={"inline_keyboard": inline_keyboard} if inline_keyboard else None
         )
         return
@@ -1820,7 +1818,7 @@ def _append_payment_action_buttons(
     total_comp, _, available = _get_group_comprobantes_balance(recs)
     can_confirm = (total_comp == 0) or (available > 0)
 
-    if can_confirm:
+    if can_confirm and confirm_candidates:
         for r in confirm_candidates:
             gid = str(r.get("id", "") or "").strip()
             if not gid:
@@ -1916,11 +1914,7 @@ def _handle_pagos_search(chat_id: int | str, query: str, table):
             lines.append(_format_guest_monto_line(r))
 
         kb_rows = []
-        search_candidates = [
-            r for r in recs
-            if not _is_paid_record(r) and str(r.get("confirmacion", "") or "").strip().lower() not in ("no", "rechazado")
-        ]
-        _append_payment_action_buttons(kb_rows, inv_id, recs, search_candidates, include_unconfirm=True)
+        _append_payment_action_buttons(kb_rows, inv_id, recs, [], include_unconfirm=True)
 
         _append_comprobante_lines_and_buttons(lines, kb_rows, inv_id, recs, comp_urls, include_links=False)
 
@@ -2620,18 +2614,24 @@ def _handle_telegram_comprobante_upload(chat_id: int | str, inv_id: str, msg: di
 
     for g in guests:
         tbl.update_record(g["id"], {"comprobante": combined})
+        g["comprobante"] = combined
 
     with _lock:
         _user_states.pop(str(chat_id), None)
 
     _log(f"[PAGOS:UPLOAD] chat_id={chat_id} invitacion={inv_id} file={filename}")
+    try:
+        notify_comprobante_uploaded(inv_id, filename, comp_url, guests, exclude_chat_id=chat_id)
+    except Exception as e:
+        logger.warning(f"Error notifying other subscribers on upload: {e}")
+
     group_title = inv_id.replace("_", " ").title()
     send_message(
         chat_id,
         f"✅ Comprobante guardado para <b>{html.escape(group_title)}</b>\n"
         f'🔗 <a href="{html.escape(comp_url)}">Ver archivo</a>',
-        reply_markup={"inline_keyboard": [[{"text": "💳 Volver a Pagos", "callback_data": "cmd:pagos"}]]},
     )
+    _prompt_comprobante_monto(chat_id, inv_id[:50], str(len(updated_urls) - 1), tbl)
 
 
 def _handle_update(update: dict, table=None):
@@ -2810,23 +2810,12 @@ def _handle_update(update: dict, table=None):
                 f"• 💌 Apertura de invitaciones\n"
                 f"• 📋 Confirmaciones RSVP (al salir del formulario)\n"
                 f"• 💳 Comprobantes de transferencia\n\n"
-                f"Comandos útiles:\n"
-                f"• /status - Ver resumen en tiempo real\n"
-                f"• /send &lt;origen&gt; - Links de WhatsApp (ej. /send Celia)\n"
-                f"• /sintelefono - Ver tarjetas que no tienen teléfono\n"
-                f"• /stop - Desactivar notificaciones"
+                f"¿Qué querés hacer?"
             )
-            send_message(chat_id, reply)
+            send_message(chat_id, reply, reply_markup=_get_main_menu_markup())
         else:
             if is_subscribed(chat_id):
-                send_message(
-                    chat_id,
-                    f"👋 Hola <b>{user_name}</b>, ya estás registrado para recibir notificaciones.\n\n"
-                    f"• /status - Ver estado de invitados\n"
-                    f"• /send &lt;origen&gt; - Links de WhatsApp (ej. /send Celia)\n"
-                    f"• /sintelefono - Ver tarjetas que no tienen teléfono\n"
-                    f"• /stop - Desactivar notificaciones"
-                )
+                _send_main_menu(chat_id, user_name)
             else:
                 send_message(
                     chat_id,

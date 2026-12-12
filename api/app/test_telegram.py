@@ -95,6 +95,10 @@ class TestTelegramBot(unittest.TestCase):
         self.assertTrue(telegram_bot.is_subscribed(88888))
         mock_send.assert_called_once()
         self.assertIn("Autorizado con éxito", mock_send.call_args[0][1])
+        self.assertNotIn("/status", mock_send.call_args[0][1])
+        btns = [b["callback_data"] for row in mock_send.call_args[1]["reply_markup"]["inline_keyboard"] for b in row]
+        self.assertIn("cmd:pagos", btns)
+        self.assertIn("cmd:recordatorios", btns)
 
     @patch("telegram_bot.send_message")
     def test_handle_status_authorized(self, mock_send):
@@ -566,13 +570,17 @@ class TestTelegramBot(unittest.TestCase):
         mock_resp.__enter__.return_value = mock_resp
         with patch("telegram_bot.call_telegram_api", return_value={"ok": True, "result": {"file_path": "photos/file_1.jpg"}}), \
              patch("urllib.request.urlopen", return_value=mock_resp), \
+             patch("telegram_bot.notify_comprobante_uploaded") as mock_notify_comp, \
              patch.dict(os.environ, {"COMPROBANTES_DIR": self.temp_dir.name}):
             telegram_bot._handle_update({
                 "message": {"chat": {"id": 88888}, "photo": [{"file_id": "small"}, {"file_id": "large_id"}]}
             }, table=mock_table)
 
         self.assertTrue(records[0]["comprobante"].endswith(".jpg"))
-        self.assertNotIn("88888", telegram_bot._user_states)
+        self.assertEqual(telegram_bot._user_states.get("88888"), "awaiting_comp_monto:fam_pagada:0")
+        self.assertEqual(mock_notify_comp.call_count, 1)
+        self.assertEqual(mock_notify_comp.call_args[1]["exclude_chat_id"], 88888)
+        telegram_bot._user_states.pop("88888", None)
 
         # 4. List with comprobante awaiting confirmation -> shows both fam_comp (unpaid Ana) and fam_pagada (unconfirmed monto)
         mock_send.reset_mock()
@@ -754,21 +762,12 @@ class TestTelegramBot(unittest.TestCase):
             res_markup = mock_send.call_args[1].get("reply_markup") or {}
             res_buttons = [b for row in res_markup.get("inline_keyboard", []) for b in row]
             self.assertIn("Familia Rodriguez", res_text)
-            self.assertTrue(any(
-                b["callback_data"] == "pagos_ok_p:g1"
-                and "Confirmar pago:" in b["text"]
-                and "✅" not in b["text"]
-                for b in res_buttons
-            ))
+            self.assertFalse(any(b["callback_data"].startswith("pagos_ok_p:") for b in res_buttons))
+            self.assertFalse(any(b["callback_data"].startswith("pagos_ok_g:") for b in res_buttons))
             self.assertTrue(any(b["callback_data"] == "pagos_unok_p:g2" for b in res_buttons))
+            self.assertTrue(any(b["callback_data"].startswith("pagos_up:") for b in res_buttons))
 
-            # 3. Confirm g1, then unconfirm g2
-            mock_send.reset_mock()
-            telegram_bot._handle_update({
-                "callback_query": {"id": "cq_s2", "data": "pagos_ok_p:g1", "message": {"chat": {"id": 88888}}}
-            }, table=mock_table)
-            self.assertEqual(records[0]["pagado"], "45000")
-
+            # 3. Unconfirm g2
             mock_send.reset_mock()
             telegram_bot._handle_update({
                 "callback_query": {"id": "cq_s3", "data": "pagos_unok_p:g2", "message": {"chat": {"id": 88888}}}

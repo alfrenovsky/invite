@@ -15,21 +15,20 @@ Guía completa de formatos de mensajes, emojis, comandos, flujos interactivos, `
 
 **`/start <secret>` válido:**
 ```text
-✅ ¡Autorización exitosa, Alfredo!
+🎉 ¡Autorizado con éxito!
 
-Ahora recibirás notificaciones automáticas de:
-• 👀 Invitaciones abiertas
-• 📋 Confirmaciones RSVP
-• 💳 Comprobantes de pago
+Hola Alfredo, quedaste registrado en @celiayalfredo_bot.
 
-Comandos disponibles:
-• /status — Ver resumen y estadísticas de la boda
-• /send — Enviar invitaciones por WhatsApp
-• /buscar — Buscar invitado y ver link/estado
-• /sintelefono — Ver tarjetas sin teléfono
-• /pagos — Gestión de pagos y comprobantes
-• /recordatorios — Enviar recordatorios por WhatsApp
-• /stop — Desactivar notificaciones
+A partir de ahora vas a recibir acá las notificaciones de la boda:
+• 💌 Apertura de invitaciones
+• 📋 Confirmaciones RSVP (al salir del formulario)
+• 💳 Comprobantes de transferencia
+
+¿Qué querés hacer?
+
+[ 📊 Estado / Resumen ] [ 📤 Enviar Invitaciones ]
+[ 🔍 Buscar y Reenviar ] [ 📵 Sin Teléfono ]
+[ 💳 Pagos ]             [ 📣 Recordatorios ]
 ```
 
 **Acceso no autorizado (sin `/start <secret>` válido):**
@@ -235,9 +234,6 @@ Todas las notificaciones se envían de forma asíncrona (`broadcast_message` / `
 
 Elegí una opción para ver los contactos pendientes:
 
-• /send Alfredo (12 pendientes)
-• /send Celia (8 pendientes)
-
 [ Alfredo (12) ] [ Celia (8) ]
 [ 🔍 Buscar para Reenviar ]
 ```
@@ -377,13 +373,12 @@ Enviame ahora la foto o PDF del comprobante:
 
 [ ❌ Cancelar ]
 ```
-Al recibir el archivo:
+Al recibir el archivo, notifica al resto de suscriptores (excluyendo a quien lo subió) y pide inmediatamente confirmar el monto:
 ```text
 ✅ Comprobante guardado para Familia Perez
 🔗 Ver archivo
-
-[ 💳 Volver a Pagos ]
 ```
+*(Seguido del prompt `💵 Confirmar monto del Comprobante` con los botones rápidos.)*
 
 **Confirmar / editar monto (`pagos_comp_m:<inv>:<idx>`):**
 ```text
