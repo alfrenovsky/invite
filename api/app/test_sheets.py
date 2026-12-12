@@ -2490,6 +2490,40 @@ class TestGoogleSheetsTable(unittest.TestCase):
                 ids2 = [s["id"] for s in ctx2["active_slides"]]
                 self.assertEqual(ids2, ["s_all"])
 
+    def test_update_invitado_requires_name_lastname_menu_for_si(self):
+        import app as app_module
+        client = app_module.app.test_client()
+        existing = {"id": "g1", "invitacion_id": "fam_v", "nombre": "Ana", "apellido": "", "pa": ""}
+
+        with patch.object(app_module.table, "get_by_id", return_value=existing), \
+             patch.object(app_module.table, "get_by_invitacion", return_value=[existing]), \
+             patch.object(app_module.table, "update_record") as mock_upd:
+            # Missing apellido and menu -> 400
+            r1 = client.put("/invitados/g1", json={"nombre": "Ana", "apellido": "", "confirmacion": "si", "pa": ""})
+            self.assertEqual(r1.status_code, 400)
+            mock_upd.assert_not_called()
+
+            # Missing menu -> 400
+            r2 = client.put("/invitados/g1", json={"nombre": "Ana", "apellido": "Perez", "confirmacion": "si", "pa": ""})
+            self.assertEqual(r2.status_code, 400)
+            mock_upd.assert_not_called()
+
+            # Missing nombre -> 400 (e.g. unnamed companion trying to confirm)
+            with patch.object(app_module.table, "get_by_id", return_value={"id": "g1", "invitacion_id": "fam_v", "nombre": "", "apellido": "", "pa": ""}):
+                r3 = client.put("/invitados/g1", json={"nombre": "", "apellido": "Perez", "confirmacion": "si", "pa": "general"})
+                self.assertEqual(r3.status_code, 400)
+                mock_upd.assert_not_called()
+
+            # Confirmacion="no" without menu -> 200 OK
+            mock_upd.return_value = {"id": "g1", "invitacion_id": "fam_v", "confirmacion": "no"}
+            r4 = client.put("/invitados/g1", json={"nombre": "Ana", "apellido": "", "confirmacion": "no", "pa": ""})
+            self.assertEqual(r4.status_code, 200)
+
+            # Complete nombre + apellido + menu with confirmacion="si" -> 200 OK
+            mock_upd.return_value = {"id": "g1", "invitacion_id": "fam_v", "nombre": "Ana", "apellido": "Perez", "pa": "vegano", "confirmacion": "si"}
+            r5 = client.put("/invitados/g1", json={"nombre": "Ana", "apellido": "Perez", "confirmacion": "si", "pa": "vegano"})
+            self.assertEqual(r5.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

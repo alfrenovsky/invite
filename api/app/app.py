@@ -3207,15 +3207,37 @@ def update_invitado(record_id):
         return jsonify({"ok": False, "error": "JSON inválido"}), 400
 
     try:
+        existing = table.get_by_id(record_id)
+
         # Prevent clearing the only remaining name in an invitation
         if "nombre" in data and not str(data["nombre"]).strip():
-            existing = table.get_by_id(record_id)
             if existing:
                 inv_id = existing.get("invitacion_id")
                 siblings = table.get_by_invitacion(inv_id) if inv_id else []
                 other_names = [s.get("nombre", "").strip() for s in siblings if str(s.get("id")) != str(record_id) and s.get("nombre", "").strip()]
                 if not other_names:
                     data["nombre"] = existing.get("nombre", "")
+
+        # Require first name, last name, and menu before saving confirmacion="si"
+        new_conf = str(data.get("confirmacion", "") or "").strip().lower()
+        if new_conf in ("si", "sí", "confirmado"):
+            base = existing or {}
+            final_nombre = str(data.get("nombre") if "nombre" in data else base.get("nombre", "") or "").strip()
+            final_apellido = str(data.get("apellido") if "apellido" in data else base.get("apellido", "") or "").strip()
+            final_menu = str(
+                data.get("pa") if "pa" in data
+                else (data.get("ap") if "ap" in data else (base.get("pa") or base.get("ap") or ""))
+                or ""
+            ).strip()
+            has_menu_flag = any(
+                str((data.get(k) if k in data else base.get(k, "")) or "").strip().lower() in ("si", "sí", "true", "1")
+                for k in ("pa_general", "pa_vegetariano", "pa_vegano")
+            )
+            if not final_nombre or not final_apellido or (not final_menu and not has_menu_flag):
+                return jsonify({
+                    "ok": False,
+                    "error": "Para confirmar asistencia completá nombre, apellido y menú."
+                }), 400
 
         updated = table.update_record(record_id, data)
         if not updated:

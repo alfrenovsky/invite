@@ -924,14 +924,18 @@
             const celiacCheck = card.querySelector(`input[name="celiaco_${guestId}"]`);
             const isCeliac = celiacCheck ? celiacCheck.checked : false;
 
+            const nombreVal = inputNombre !== null ? inputNombre.value.trim() : '';
+            const apellidoVal = inputApellido !== null ? inputApellido.value.trim() : '';
+            const canConfirm = (conf !== 'si') || Boolean(nombreVal && apellidoVal && selectedMenu);
+
             const payload = {
-                confirmacion: conf
+                confirmacion: canConfirm ? conf : ''
             };
             if (inputNombre !== null) {
-                payload.nombre = inputNombre.value.trim();
+                payload.nombre = nombreVal;
             }
             if (inputApellido !== null) {
-                payload.apellido = inputApellido.value.trim();
+                payload.apellido = apellidoVal;
             }
             payload.pa = selectedMenu;
             payload.ap = selectedMenu;
@@ -2346,6 +2350,10 @@
                         } else {
                             menuSection.style.display = 'flex';
                         }
+                    }
+
+                    if (val === 'si' && !isCardFull()) {
+                        showToast('Completá nombre, apellido y menú para guardar tu confirmación');
                     }
 
                     updateMenuIconDisplay(val);
