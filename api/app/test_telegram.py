@@ -1339,6 +1339,39 @@ class TestTelegramBot(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertTrue(verify_stats2_token(m.group(1)))
 
+    def test_spotify_link_tracker_and_6d_alert(self):
+        tracker_file = os.path.join(self.temp_dir.name, "spotify_tracker.json")
+        url1 = "https://open.spotify.com/playlist/0S28jG69MfcOOa4MkUryo0?si=abc&pt=token111&pi=xyz"
+        url2 = "https://open.spotify.com/playlist/0S28jG69MfcOOa4MkUryo0?si=def&pt=token222&pi=uvw"
+
+        with patch.dict(os.environ, {"SPOTIFY_TRACKER_FILE": tracker_file}), \
+             patch("telegram_bot.broadcast_message") as mock_bcast:
+            t0 = 1700000000.0
+            # First save records timestamp
+            self.assertTrue(telegram_bot.track_spotify_link(url1, saved_at=t0))
+            # Re-saving same pt does NOT reset timestamp
+            self.assertFalse(telegram_bot.track_spotify_link(url1, saved_at=t0 + 1000))
+            self.assertEqual(telegram_bot._load_spotify_tracker()["saved_at"], t0)
+
+            # At 5 days: no alert
+            self.assertFalse(telegram_bot.check_spotify_link_expiry(now=t0 + 5 * 86400))
+            mock_bcast.assert_not_called()
+
+            # At 6 days: sends alert once
+            self.assertTrue(telegram_bot.check_spotify_link_expiry(now=t0 + 6 * 86400))
+            self.assertEqual(mock_bcast.call_count, 1)
+            self.assertIn("vence mañana", mock_bcast.call_args[0][0])
+
+            # Subsequent check does NOT re-send
+            self.assertFalse(telegram_bot.check_spotify_link_expiry(now=t0 + 6.5 * 86400))
+            self.assertEqual(mock_bcast.call_count, 1)
+
+            # New pt= resets timer and notified_6d
+            self.assertTrue(telegram_bot.track_spotify_link(url2, saved_at=t0 + 7 * 86400))
+            data2 = telegram_bot._load_spotify_tracker()
+            self.assertEqual(data2["pt"], "token222")
+            self.assertFalse(data2["notified_6d"])
+
 
 if __name__ == "__main__":
     unittest.main()

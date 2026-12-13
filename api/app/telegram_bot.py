@@ -32,6 +32,7 @@ TELEGRAM_LOG_FILE = os.environ.get("TELEGRAM_LOG_FILE", "/data/telegram.log")
 TELEGRAM_COMPROBANTES_DIR = os.environ.get("COMPROBANTES_DIR") or "/data/comprobantes"
 RECORDATORIOS_FILE = os.environ.get("RECORDATORIOS_FILE", "/data/recordatorios.json")
 SLIDES_JSON_FILE = os.environ.get("SLIDES_JSON_FILE", "/data/slides.json")
+SPOTIFY_TRACKER_FILE = os.environ.get("SPOTIFY_TRACKER_FILE", "/data/spotify_link_tracker.json")
 
 
 def _log(msg: str):
@@ -65,6 +66,7 @@ _rec_wizard = {}  # {str(chat_id): {"tag": ..., "dq": ..., "slide": ..., "messag
 _polling_thread = None
 _is_polling = False
 _table_ref = None
+_last_spotify_check = 0.0
 
 
 def _normalize_slug(slug: str) -> str:
@@ -316,6 +318,88 @@ def broadcast_comprobante_preview(file_url: str, caption: str, reply_markup: dic
 
     t = threading.Thread(target=_do_broadcast, daemon=True)
     t.start()
+
+
+def _extract_spotify_pt(url: str) -> str:
+    if not url or "open.spotify.com" not in str(url):
+        return ""
+    try:
+        parsed = urllib.parse.urlparse(str(url).strip())
+        qs = urllib.parse.parse_qs(parsed.query)
+        pts = qs.get("pt") or []
+        return str(pts[0]).strip() if pts else ""
+    except Exception:
+        return ""
+
+
+def _load_spotify_tracker() -> dict:
+    path = os.environ.get("SPOTIFY_TRACKER_FILE", SPOTIFY_TRACKER_FILE)
+    if not path or not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_spotify_tracker(data: dict):
+    path = os.environ.get("SPOTIFY_TRACKER_FILE", SPOTIFY_TRACKER_FILE)
+    if not path:
+        return
+    try:
+        d = os.path.dirname(os.path.abspath(path))
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logger.warning(f"Failed saving spotify tracker: {e}")
+
+
+def track_spotify_link(url: str, saved_at: float = None) -> bool:
+    """Stores Spotify collaborative link timestamp when pt= changes. Returns True if updated."""
+    pt = _extract_spotify_pt(url)
+    if not pt:
+        return False
+    with _lock:
+        current = _load_spotify_tracker()
+        if current.get("pt") == pt and current.get("saved_at"):
+            return False
+        ts = float(saved_at) if saved_at is not None else time.time()
+        _save_spotify_tracker({
+            "pt": pt,
+            "url": str(url).strip(),
+            "saved_at": ts,
+            "notified_6d": False,
+        })
+        _log(f"[SPOTIFY:TRACK] Saved new pt={pt[:8]}... at {ts}")
+        return True
+
+
+def check_spotify_link_expiry(now: float = None) -> bool:
+    """Sends a Telegram alert 6 days after a Spotify collaborative link was saved (1 day before 7-day expiry)."""
+    with _lock:
+        data = _load_spotify_tracker()
+        if not data or not data.get("pt") or not data.get("saved_at"):
+            return False
+        if data.get("notified_6d"):
+            return False
+        now_ts = float(now) if now is not None else time.time()
+        if now_ts - float(data["saved_at"]) < 6 * 86400:
+            return False
+        data["notified_6d"] = True
+        _save_spotify_tracker(data)
+
+    msg = (
+        "🎵 <b>¡El link colaborativo de Spotify vence mañana!</b>\n\n"
+        "El enlace actual fue cargado hace <b>6 días</b> y los links de invitación de Spotify caducan a los 7 días.\n"
+        "🔄 Generá un nuevo link colaborativo desde Spotify y pegalo en el panel antes de mañana."
+    )
+    _log(f"[SPOTIFY:EXPIRY_ALERT] pt={str(data.get('pt', ''))[:8]}...")
+    broadcast_message(msg)
+    return True
 
 
 # ==============================================================
@@ -2936,12 +3020,20 @@ def handle_webhook_update(update: dict, table=None) -> bool:
 
 
 def _polling_loop(table=None):
-    global _is_polling
+    global _is_polling, _last_spotify_check
     offset = 0
     _log(f"Starting bot worker for @{TELEGRAM_BOT_NAME}...")
 
     while _is_polling:
         try:
+            now_ts = time.time()
+            if now_ts - _last_spotify_check >= 300:
+                _last_spotify_check = now_ts
+                try:
+                    check_spotify_link_expiry(now=now_ts)
+                except Exception as sp_ex:
+                    _log(f"Error checking Spotify link expiry: {sp_ex}")
+
             # Check if webhook is active
             wh_info = call_telegram_api("getWebhookInfo")
             if wh_info and wh_info.get("ok") and wh_info.get("result", {}).get("url"):

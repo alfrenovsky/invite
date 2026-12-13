@@ -325,6 +325,18 @@ def save_slides(slides_list):
     with open(SLIDES_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(slides_list, f, indent=2, ensure_ascii=False)
 
+    for s in slides_list:
+        for el in s.get("elements") or []:
+            if not isinstance(el, dict):
+                continue
+            for key in ("url", "copy_val"):
+                val = str(el.get(key) or "").strip()
+                if "open.spotify.com" in val and "pt=" in val:
+                    try:
+                        telegram_bot.track_spotify_link(val)
+                    except Exception:
+                        pass
+
 
 DEFAULT_STYLES = {
     "desktop_background": "background.jpeg",

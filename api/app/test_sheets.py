@@ -2532,6 +2532,20 @@ class TestGoogleSheetsTable(unittest.TestCase):
             r5 = client.put("/invitados/g1", json={"nombre": "Ana", "apellido": "Perez", "confirmacion": "si", "pa": "vegano"})
             self.assertEqual(r5.status_code, 200)
 
+    def test_save_slides_tracks_spotify_link(self):
+        import tempfile, json
+        import app as app_module
+        with tempfile.TemporaryDirectory() as tmpdir:
+            slides_path = os.path.join(tmpdir, "slides.json")
+            slides_data = [{
+                "id": "musica",
+                "elements": [{"type": "sticker", "url": "https://open.spotify.com/playlist/abc?pt=deadbeef1234"}]
+            }]
+            with patch.object(app_module, "SLIDES_JSON_PATH", slides_path), \
+                 patch("telegram_bot.track_spotify_link") as mock_track:
+                app_module.save_slides(slides_data)
+                mock_track.assert_called_once_with("https://open.spotify.com/playlist/abc?pt=deadbeef1234")
+
 
 if __name__ == "__main__":
     unittest.main()
