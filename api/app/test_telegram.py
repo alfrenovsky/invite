@@ -1372,6 +1372,17 @@ class TestTelegramBot(unittest.TestCase):
             self.assertEqual(data2["pt"], "token222")
             self.assertFalse(data2["notified_6d"])
 
+            # /status shows Spotify expiry date
+            telegram_bot.add_subscriber(88888)
+            tbl = MagicMock()
+            tbl.get_all.return_value = [{"id": "1", "invitacion": "inv_1", "confirmacion": "si"}]
+            with patch("telegram_bot.send_message") as mock_send, \
+                 patch("time.time", return_value=t0 + 8 * 86400):
+                telegram_bot._handle_update({"message": {"chat": {"id": 88888}, "text": "/status"}}, table=tbl)
+                status_msg = mock_send.call_args[0][1]
+                self.assertIn("Link Spotify:", status_msg)
+                self.assertIn("en 6 días", status_msg)
+
 
 if __name__ == "__main__":
     unittest.main()

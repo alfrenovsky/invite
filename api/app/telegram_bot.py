@@ -763,6 +763,26 @@ def _get_wedding_stats(table) -> str:
         base_site = (BASE_URL or "https://nos.vamos.acas.ar").rstrip("/")
         stats2_url = f"{base_site}/panel/stats2?token={generate_stats2_token()}"
 
+        spotify_line = ""
+        sp_data = _load_spotify_tracker()
+        if sp_data and sp_data.get("saved_at"):
+            try:
+                exp_ts = float(sp_data["saved_at"]) + 7 * 86400
+                exp_dt = datetime.fromtimestamp(exp_ts, tz=ZoneInfo("America/Argentina/Buenos_Aires"))
+                exp_str = exp_dt.strftime("%d/%m/%Y %H:%M hs")
+                rem = exp_ts - time.time()
+                if rem <= 0:
+                    spotify_line = f"🎵 <b>Link Spotify:</b> ⚠️ <b>Vencido</b> (el {exp_str})\n"
+                elif rem < 86400:
+                    hrs = max(1, int(rem // 3600))
+                    spotify_line = f"🎵 <b>Link Spotify:</b> vence el <b>{exp_str}</b> (en {hrs} hs)\n"
+                else:
+                    days = int(rem // 86400)
+                    unit = "día" if days == 1 else "días"
+                    spotify_line = f"🎵 <b>Link Spotify:</b> vence el <b>{exp_str}</b> (en {days} {unit})\n"
+            except Exception:
+                spotify_line = ""
+
         return (
             f"📊 <b>Estado de la boda (en vivo):</b>\n\n"
             f"👤 <b>Invitados individuales:</b>\n"
@@ -783,6 +803,7 @@ def _get_wedding_stats(table) -> str:
             f"• ⚠️ Invitaciones con pago parcial: <b>{inv_pagadas_parciales}</b>\n"
             f"• 🎫 Invitaciones individuales pagadas: <b>{tarjetas_pagadas}</b>\n\n"
             f"🔄 <i>Sincronizado con Google Sheets:</i> {_get_tz_now_str()}\n"
+            f"{spotify_line}"
             f'📊 <a href="{html.escape(stats2_url)}">Ver Stats 2 (Sankey)</a>'
         )
     except Exception as e:

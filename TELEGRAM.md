@@ -100,6 +100,7 @@ Cualquier texto libre (sin estado conversacional activo) o comando no reconocido
 • 🎫 Invitaciones individuales pagadas: 16
 
 🔄 Sincronizado con Google Sheets: 01/12/2026 15:00 hs
+🎵 Link Spotify: vence el 07/12/2026 15:00 hs (en 6 días)
 📊 Ver Stats 2 (Sankey)  ← enlace a <BASE_URL>/panel/stats2?token=<token_24h>
 ```
 
