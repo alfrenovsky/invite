@@ -1031,6 +1031,9 @@
                 hSlide.classList.remove('active');
                 hSlide.style.opacity = '0';
                 hSlide.style.visibility = 'hidden';
+            } else {
+                hSlide.style.opacity = '';
+                hSlide.style.visibility = '';
             }
         });
         const pendingSlides = Array.from(slidesContainer.querySelectorAll('.story-slide[data-require-pending="true"]'));
@@ -1041,6 +1044,9 @@
                 pSlide.classList.remove('active');
                 pSlide.style.opacity = '0';
                 pSlide.style.visibility = 'hidden';
+            } else {
+                pSlide.style.opacity = '';
+                pSlide.style.visibility = '';
             }
         });
         slides = Array.from(slidesContainer.querySelectorAll('.story-slide')).filter(s => s.style.display !== 'none');
@@ -1050,6 +1056,7 @@
             currentIndex = Math.max(0, slides.length - 1);
         }
         buildProgressBars();
+        showSlide(currentIndex);
     }
 
     async function flushAutoSave() {
