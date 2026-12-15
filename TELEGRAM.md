@@ -556,5 +556,6 @@ Al tocar cada link se abre WhatsApp y queda marcado en la planilla:
 | `pagos_up:<inv>` | Solicita subir comprobante |
 | `pagos_ver:<inv>:<idx>` | Envía preview de comprobante |
 | `pagos_comp_m:<inv>:<idx>`, `pagos_comp_set:<inv>:<idx>:<monto>` | Confirmar / editar monto |
+| `pagos_comp_del:<inv>:<idx>`, `pagos_comp_del_ok:<inv>:<idx>` | Solicita confirmación y elimina comprobante + archivo |
 | `pagos_ok_p:<gid>`, `pagos_unok_p:<gid>`, `pagos_ok_g:<inv>` | Confirmar / desmarcar pagos |
 | `cmd:recordatorios`, `rec_seg:<tag>`, `rec_dq:<dq>`, `rec_sl:<slide>`, `rec_edit`, `rec_go`, `rec_go_custom` | Wizard de recordatorios |

@@ -1768,6 +1768,7 @@ def _append_comprobante_lines_and_buttons(
         kb_rows.append([
             {"text": view_label, "callback_data": f"pagos_ver:{inv_id[:46]}:{c_idx - 1}"},
             {"text": monto_label, "callback_data": f"pagos_comp_m:{inv_id[:46]}:{c_idx - 1}"},
+            {"text": "🗑️", "callback_data": f"pagos_comp_del:{inv_id[:40]}:{c_idx - 1}"},
         ])
 
 
@@ -2406,6 +2407,108 @@ def _apply_comprobante_monto(chat_id: int | str, inv_prefix: str, idx_str: str, 
     )
 
 
+def _prompt_delete_comprobante(chat_id: int | str, inv_prefix: str, idx_str: str, table):
+    _, inv_id, _, comp_info, err = _resolve_comp_target(inv_prefix, idx_str, table)
+    if err:
+        send_message(chat_id, err)
+        return
+    comp_urls, resolved_idx = comp_info
+    group_title = inv_id.replace("_", " ").title()
+    send_message(
+        chat_id,
+        f"⚠️ ¿Seguro que querés eliminar el <b>Comprobante {resolved_idx + 1}/{len(comp_urls)}</b> "
+        f"de <b>{html.escape(group_title)}</b>?\n\n"
+        f"<i>Se quitará de Google Sheets, se borrará el archivo y se ajustarán las asignaciones si corresponde.</i>",
+        reply_markup={
+            "inline_keyboard": [
+                [{"text": "✅ Sí, eliminar", "callback_data": f"pagos_comp_del_ok:{inv_id[:40]}:{resolved_idx}"}],
+                [{"text": "❌ Cancelar", "callback_data": "cmd:pagos"}],
+            ]
+        },
+    )
+
+
+def _delete_comprobante(chat_id: int | str, inv_prefix: str, idx_str: str, table):
+    tbl, inv_id, recs, comp_info, err = _resolve_comp_target(inv_prefix, idx_str, table)
+    if err:
+        send_message(chat_id, err)
+        return
+
+    comp_urls, resolved_idx = comp_info
+    target_url = comp_urls[resolved_idx]
+    target_key = _comprobante_key_from_url(target_url)
+
+    remaining_urls = [u for i, u in enumerate(comp_urls) if i != resolved_idx]
+    monto_map = _parse_montocomprobante_map(recs)
+    if target_key:
+        monto_map.pop(target_key, None)
+    new_comprobante = "\n".join(remaining_urls)
+    new_montocomprobante = _serialize_montocomprobante_map(remaining_urls, monto_map)
+
+    for g in recs:
+        tbl.update_record(g["id"], {
+            "comprobante": new_comprobante,
+            "montocomprobante": new_montocomprobante,
+        })
+        g["comprobante"] = new_comprobante
+        g["montocomprobante"] = new_montocomprobante
+
+    _log(f"[PAGOS:COMP_DELETE] chat_id={chat_id} invitacion={inv_id} file={target_key}")
+
+    # Delete physical file if no other invitation references it
+    if target_key:
+        try:
+            all_recs = tbl.get_all() or []
+            still_used = any(
+                target_key in [_comprobante_key_from_url(u) for u in _parse_comprobante_urls(r.get("comprobante"))]
+                for r in all_recs
+            )
+            if not still_used:
+                comp_dir = os.environ.get("COMPROBANTES_DIR") or TELEGRAM_COMPROBANTES_DIR
+                local_path = os.path.join(comp_dir, target_key)
+                if os.path.isfile(local_path):
+                    os.remove(local_path)
+        except Exception as e:
+            logger.warning(f"Failed deleting physical comprobante {target_key}: {e}")
+
+    new_total_comp = sum(_get_comprobante_monto(u, remaining_urls, monto_map) for u in remaining_urls)
+    total_assigned = sum(_get_paid_amount(r) for r in recs)
+    paying_targets = [r for r in recs if _is_paying_guest(r)]
+
+    reset_note = ""
+    if total_assigned > 0 and (not remaining_urls or new_total_comp < total_assigned):
+        reset_names = []
+        for r in recs:
+            if _get_paid_amount(r) > 0:
+                tbl.update_record(r["id"], {"pagado": ""})
+                r["pagado"] = ""
+                reset_names.append(f"{r.get('nombre', '')} {r.get('apellido', '')}".strip() or "Invitado")
+        _log(
+            f"[PAGOS:RESET_ASSIGNMENTS] chat_id={chat_id} invitacion={inv_id} "
+            f"prev_assigned={total_assigned} new_total={new_total_comp} guests={reset_names}"
+        )
+        reset_note = (
+            f"\n\n⚠️ Se reiniciaron las asignaciones previas de: "
+            f"<b>{html.escape(', '.join(reset_names))}</b>."
+        )
+
+    unpaid_targets = [r for r in paying_targets if not _is_paid_record(r)]
+    group_title = inv_id.replace("_", " ").title()
+    header_line = (
+        f"🗑️ Comprobante eliminado de <b>{html.escape(group_title)}</b> "
+        f"(quedan <b>{len(remaining_urls)}</b>).{reset_note}"
+    )
+
+    kb_rows = []
+    if remaining_urls and new_total_comp > 0 and unpaid_targets:
+        header_line = _append_remaining_assignment_ui(header_line, kb_rows, inv_id, recs, unpaid_targets)
+
+    kb_rows.append([{"text": "⏳ Ver pendientes por confirmar", "callback_data": "pagos:por_confirmar"}])
+    kb_rows.append([{"text": "💳 Menú Pagos", "callback_data": "cmd:pagos"}])
+
+    send_message(chat_id, header_line, reply_markup={"inline_keyboard": kb_rows})
+
+
 def _append_remaining_assignment_ui(
     header_line: str,
     kb_rows: list,
@@ -2860,6 +2963,18 @@ def _handle_update(update: dict, table=None):
             rest = cq_data[len("pagos_comp_m:"):].strip()
             inv_prefix, idx_str = rest.rsplit(":", 1) if ":" in rest else (rest, "-1")
             _prompt_comprobante_monto(cq_chat_id, inv_prefix.strip(), idx_str.strip(), table or _table_ref)
+            return
+
+        if cq_data.startswith("pagos_comp_del:"):
+            rest = cq_data[len("pagos_comp_del:"):].strip()
+            inv_prefix, idx_str = rest.rsplit(":", 1) if ":" in rest else (rest, "-1")
+            _prompt_delete_comprobante(cq_chat_id, inv_prefix.strip(), idx_str.strip(), table or _table_ref)
+            return
+
+        if cq_data.startswith("pagos_comp_del_ok:"):
+            rest = cq_data[len("pagos_comp_del_ok:"):].strip()
+            inv_prefix, idx_str = rest.rsplit(":", 1) if ":" in rest else (rest, "-1")
+            _delete_comprobante(cq_chat_id, inv_prefix.strip(), idx_str.strip(), table or _table_ref)
             return
 
         if cq_data.startswith("pagos_comp_set:"):

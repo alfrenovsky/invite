@@ -1383,6 +1383,65 @@ class TestTelegramBot(unittest.TestCase):
                 self.assertIn("Link Spotify:", status_msg)
                 self.assertIn("en 6 días", status_msg)
 
+    def test_delete_comprobante_consistently(self):
+        telegram_bot.add_subscriber(88888)
+        f1 = os.path.join(self.temp_dir.name, "comp_keep.jpg")
+        f2 = os.path.join(self.temp_dir.name, "comp_extra.jpg")
+        with open(f1, "wb") as fp:
+            fp.write(b"img1")
+        with open(f2, "wb") as fp:
+            fp.write(b"img2")
+
+        records = [
+            {
+                "id": "d1", "invitacion": "fam_del", "nombre": "Ana", "apellido": "Perez",
+                "asistencia": "Sí", "nivel": "Reserva", "montotarjeta": "105000", "pagado": "105000",
+                "comprobante": "https://cdn/comp_keep.jpg\nhttps://cdn/comp_extra.jpg",
+                "montocomprobante": "comp_keep.jpg: 105000\ncomp_extra.jpg: 105000",
+            },
+            {
+                "id": "d2", "invitacion": "fam_del", "nombre": "Luis", "apellido": "Perez",
+                "asistencia": "Sí", "nivel": "Reserva", "montotarjeta": "105000", "pagado": "105000",
+                "comprobante": "https://cdn/comp_keep.jpg\nhttps://cdn/comp_extra.jpg",
+                "montocomprobante": "comp_keep.jpg: 105000\ncomp_extra.jpg: 105000",
+            },
+        ]
+        tbl = MagicMock()
+        tbl.get_all.return_value = records
+
+        def fake_update(gid, fields):
+            for r in records:
+                if r["id"] == gid:
+                    r.update(fields)
+
+        tbl.update_record.side_effect = fake_update
+
+        with patch.dict(os.environ, {"COMPROBANTES_DIR": self.temp_dir.name}), \
+             patch("telegram_bot.call_telegram_api"), \
+             patch("telegram_bot.send_message") as mock_send:
+            # 1. Tap 🗑️ on index 1 -> asks confirmation
+            telegram_bot._handle_update({
+                "callback_query": {"id": "cq_d1", "data": "pagos_comp_del:fam_del:1", "message": {"chat": {"id": 88888}}}
+            }, table=tbl)
+            self.assertIn("¿Seguro que querés eliminar el <b>Comprobante 2/2</b>", mock_send.call_args[0][1])
+
+            # 2. Confirm deletion -> removes file, updates Sheets fields, resets pagado, prompts re-assignment
+            mock_send.reset_mock()
+            telegram_bot._handle_update({
+                "callback_query": {"id": "cq_d2", "data": "pagos_comp_del_ok:fam_del:1", "message": {"chat": {"id": 88888}}}
+            }, table=tbl)
+            self.assertTrue(os.path.isfile(f1))
+            self.assertFalse(os.path.isfile(f2))
+            self.assertEqual(records[0]["comprobante"], "https://cdn/comp_keep.jpg")
+            self.assertEqual(records[0]["montocomprobante"], "comp_keep.jpg: 105000")
+            self.assertEqual(records[0]["pagado"], "")
+            self.assertEqual(records[1]["pagado"], "")
+            msg = mock_send.call_args[0][1]
+            self.assertIn("Comprobante eliminado", msg)
+            self.assertIn("Disponible: <b>$105.000</b>", msg)
+            btns = [b for row in mock_send.call_args[1]["reply_markup"]["inline_keyboard"] for b in row]
+            self.assertTrue(any(b["callback_data"] == "pagos_ok_p:d1" for b in btns))
+
 
 if __name__ == "__main__":
     unittest.main()
